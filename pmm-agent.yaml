@@ -1,0 +1,15 @@
+# pmm-agent.yaml
+global:
+  server_address: pmm:8080
+  server_username: admin
+  server_password: admin
+  server_insecure_tls: true
+
+services:
+  postgresql_exporter:
+    service_name: postgres
+    host: postgres
+    port: 5432
+    username: postgres
+    password: postgres
+    query_source: pgstatements

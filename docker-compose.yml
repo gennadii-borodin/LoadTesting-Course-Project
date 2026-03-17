@@ -1,0 +1,123 @@
+version: '3.8'
+
+services:
+  postgres-baseline:
+    image: postgres:17
+    container_name: pgbench_baseline_postgres
+    restart: always
+    environment:
+      POSTGRES_DB: pgbench
+      POSTGRES_USER: pgbench
+      POSTGRES_PASSWORD: pgbenchpass
+      PGBENCH_SCALE: 1
+    # ports:
+    #   - "5432:5432"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.2'
+          memory: 1G
+    volumes:
+      - postgres_baseline_data:/var/lib/postgresql/data
+      - ./init-pgbench.sh:/docker-entrypoint-initdb.d/init-pgbench.sh:ro
+    networks:
+      - monitoring-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pgbench"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres-rc:
+    image: postgres:17
+    container_name: pgbench_rc_postgres
+    restart: always
+    environment:
+      POSTGRES_DB: pgbench
+      POSTGRES_USER: pgbench
+      POSTGRES_PASSWORD: pgbenchpass
+      PGBENCH_SCALE: 1
+    # ports:
+    #   - "5432:5432"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.1'
+          memory: 128M
+    volumes:
+      - postgres_rc_data:/var/lib/postgresql/data        
+      - ./init-pgbench.sh:/docker-entrypoint-initdb.d/init-pgbench.sh:ro
+    networks:
+      - monitoring-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pgbench"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+
+  pmm-server:
+    image: percona/pmm-server:3
+    container_name: pmm-server
+    restart: always
+    ports:
+      - "80:8080"
+      - "443:8443"
+    volumes:
+      - pmm-data:/srv
+      - ./pmm-external-exporters:/srv/external-exporters
+    networks:
+      - monitoring-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost"]
+      interval: 30s
+      timeout: 20s
+      retries: 10
+
+  pgbench-runner-baseline:
+    image: postgres:17
+    container_name: pgbench_client_baseline
+    profiles: ["test"]
+    environment:
+      PGHOST: postgres-baseline
+      PGUSER: pgbench
+      PGPASSWORD: pgbenchpass
+      PGDATABASE: pgbench
+    volumes:
+      - ./scripts:/scripts
+    networks:
+      - monitoring-net
+    #entrypoint: sleep
+    command: ["/scripts/run.sh"]
+    depends_on:
+      postgres-baseline:
+        condition: service_healthy
+
+  pgbench-runner-rc:
+  
+    image: postgres:17
+    container_name: pgbench_client_rc
+    profiles: ["test"]
+    environment:
+      PGHOST: postgres-rc
+      PGUSER: pgbench
+      PGPASSWORD: pgbenchpass
+      PGDATABASE: pgbench
+    volumes:
+      - ./scripts:/scripts
+    networks:
+      - monitoring-net
+    # entrypoint: sleep
+    command: ["/scripts/run.sh"]
+    depends_on:
+      postgres-rc:
+        condition: service_healthy
+
+volumes:
+  postgres_rc_data:
+  postgres_baseline_data:
+  pmm-data:
+
+networks:
+  monitoring-net:
+    driver: bridge
